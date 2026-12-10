@@ -1,7 +1,8 @@
 
-import mongoose from "mongoose";
 import { app } from "./app.js";
 import { env } from "./config/env.js";
+import { dbPool } from "./db/pool.js";
+import { generator } from "./services/generation.js";
 
 async function readPublicIp(url: string): Promise<string> {
   try {
@@ -37,29 +38,65 @@ async function logOutboundIps() {
 }
 
 async function start() {
-  await mongoose.connect(env.MONGODB_URI, {
-    serverSelectionTimeoutMS: 10000,
-  });
+  // Verify MariaDB connection before starting the API.
+  const rows = await dbPool.query(
+    "SELECT VERSION() AS version, DATABASE() AS database_name",
+  );
+
+  console.info(
+    JSON.stringify({
+      event: "mariadb_connected",
+      version: rows[0].version,
+      database: rows[0].database_name,
+    }),
+  );
 
   await logOutboundIps();
 
-  app.listen(env.PORT, () =>
+  const server = app.listen(env.PORT, () => {
     console.info(
       JSON.stringify({
         event: "server_started",
         port: env.PORT,
       }),
-    ),
-  );
+    );
+  });
+
+  // Close HTTP server and database pool gracefully.
+  const shutdown = () => {
+    server.close(async (error) => {
+      try {
+        await dbPool.end();
+      } catch (dbError) {
+        console.error("Database shutdown failed:", dbError);
+        process.exitCode = 1;
+      }
+
+      if (error) {
+        console.error("HTTP server shutdown failed:", error);
+        process.exitCode = 1;
+      }
+    });
+  };
+
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 }
 
-start().catch((error) => {
+start().catch(async (error) => {
   console.error(
     JSON.stringify({
       event: "startup_failed",
-      error: error instanceof Error ? error.name : "Error",
+      error: error instanceof Error ? error.message : "Unknown error",
     }),
   );
 
-  process.exit(1);
+  try {
+    await dbPool.end();
+  } catch {
+    // Ignore cleanup errors during startup failure.
+  }
+
+  process.exitCode = 1;
 });
+

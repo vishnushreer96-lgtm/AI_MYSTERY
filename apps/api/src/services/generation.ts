@@ -388,11 +388,18 @@ export class GeminiGenerator implements CaseGenerator {
   }
 }
 
-export const generator: CaseGenerator =
+const useMockGenerator =
   env.NODE_ENV === "test" ||
-  (env.NODE_ENV === "development" && !env.GEMINI_API_KEY)
-    ? new MockGenerator()
-    : new GeminiGenerator();
+  env.CASE_GENERATOR === "mock" ||
+  (
+    env.CASE_GENERATOR === "auto" &&
+    env.NODE_ENV === "development" &&
+    !env.GEMINI_API_KEY
+  );
+
+export const generator: CaseGenerator = useMockGenerator
+  ? new MockGenerator()
+  : new GeminiGenerator();
 export async function generateValidated(
   input: GenerationInput,
 ): Promise<{ game: GeneratedCase; attempts: number }> {
