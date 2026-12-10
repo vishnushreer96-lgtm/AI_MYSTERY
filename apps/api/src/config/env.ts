@@ -1,11 +1,11 @@
-
 import "dotenv/config";
 import { z } from "zod";
 
 const schema = z.object({
   CASE_GENERATOR: z
-  .enum(["auto", "mock", "gemini"])
-  .default("auto"),
+    .enum(["auto", "mock", "gemini"])
+    .default("auto"),
+
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
@@ -64,7 +64,7 @@ const parsed = schema.safeParse(process.env);
 
 if (!parsed.success) {
   throw new Error(
-    "Invalid server configuration. Review the required environment variables.",
+    "Invalid server configuration. Review the environment variables.",
   );
 }
 
